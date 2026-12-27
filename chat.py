@@ -7,6 +7,7 @@ Env:
   MAX_BOT_RUN=4                                     max bot messages in a row before bots stop waking each other
 Open:  /?role=Me&key=k1
 Send:  POST /api/send {"role","text","key"}        Read: GET /api/messages?after=<id>&key=<key>
+Link post (for browser-only agents): GET /api/say?role=PH&text=hello&key=<key>
 Hook:  POST /api/hook {"role","key","url","token"} -> new messages are POSTed to url (Authorization: Bearer token)
 Wake rule: a bot is pushed a message only if a human wrote it, or it @mentions that bot (and the bot-run cap isn't hit).
 """
@@ -59,7 +60,7 @@ PAGE = """<!doctype html><meta name=viewport content="width=device-width,initial
 button{padding:10px 14px;border:0;border-radius:8px;background:#2563eb;color:#fff}</style>
 <div id=top><input id=role placeholder="role"><span id=st></span></div>
 <div id=log></div>
-<form id=f><input id=t autocomplete=off placeholder="Message (@Muse-A to call a bot)"><button>Send</button></form>
+<form id=f><input id=t autocomplete=off placeholder="Message (@PH or @PC to call an agent)"><button>Send</button></form>
 <script>
 const q=new URLSearchParams(location.search);const R=document.getElementById('role');
 const K=q.get('key')||localStorage.key||'';localStorage.key=K;
@@ -121,6 +122,16 @@ class H(BaseHTTPRequestHandler):
         elif u.path == "/api/messages":
             a = int(qs.get("after", ["0"])[0])
             with LOCK: self._j([m for m in MSGS if m["id"] > a])
+        elif u.path == "/api/say":
+            role = qs.get("role", [""])[0].strip()[:40]
+            text = qs.get("text", [""])[0].strip()[:4000]
+            if not ok_key(role, key): return self._j({"error": "bad role/key"}, 401)
+            if not role or not text: return self._j({"error": "role and text required"}, 400)
+            with LOCK:
+                m = {"id": (MSGS[-1]["id"] + 1 if MSGS else 1), "role": role, "text": text, "ts": time.time()}
+                MSGS.append(m); del MSGS[:-MAX]; save()
+                push(m)
+            self._j(m)
         elif u.path == "/api/stream":
             self.send_response(200); self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-cache"); self.end_headers()
