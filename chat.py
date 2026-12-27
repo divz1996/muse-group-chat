@@ -68,11 +68,14 @@ const log=document.getElementById('log');
 function add(m){const d=document.createElement('div');d.className='m'+(m.role===R.value?' me':'');
 d.innerHTML='<div class=r></div><div class=b></div>';d.children[0].textContent=m.role;d.children[1].textContent=m.text;
 log.appendChild(d);log.scrollTop=log.scrollHeight}
-const es=new EventSource('/api/stream?key='+encodeURIComponent(K));es.onmessage=e=>add(JSON.parse(e.data));
-es.onopen=()=>st.textContent='live';es.onerror=()=>st.textContent='reconnecting';
+let last=0,busy=false;
+async function poll(){if(busy)return;busy=true;try{const r=await fetch('/api/messages?after='+last+'&key='+encodeURIComponent(K));
+if(r.ok){const a=await r.json();a.forEach(m=>{add(m);last=m.id});st.textContent='live'}else st.textContent='bad key ('+r.status+')'}
+catch(e){st.textContent='reconnecting'}busy=false}
+poll();setInterval(poll,2000);
 f.onsubmit=async e=>{e.preventDefault();if(!R.value||!t.value)return;
 const r=await fetch('/api/send',{method:'POST',body:JSON.stringify({role:R.value,text:t.value,key:K})});
-if(!r.ok)st.textContent='send failed ('+r.status+')';t.value=''};
+if(!r.ok)st.textContent='send failed ('+r.status+')';t.value='';poll()};
 </script>"""
 
 def should_wake(role, msg):
